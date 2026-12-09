@@ -205,6 +205,14 @@ foreach ($sections as $section) {
 
     // Overlays laden
     $overlays = $DB->get_records('railviewer_overlays', ['sectionid' => $section->id]);
+    // Overlays ohne Text sind reine Stopp-Overlays (Video anhalten) und blenden keine Box ein.
+    $iconlist = local_railvieweradmin_overlay_icons();
+    foreach ($overlays as $o) {
+        $o->iconsymbol = $iconlist[$o->icon ?? '']['symbol'] ?? '';
+    }
+    $overlays = array_filter($overlays, function($o) {
+        return trim(strip_tags((string) $o->name)) !== '' || $o->iconsymbol !== '';
+    });
     // Eigenständige Stopps (railviewer_stops) laden - pausieren das Video an fester Zeit.
     $stops = $DB->get_records('railviewer_stops', ['sectionid' => $section->id], 'stoptime ASC');
     $formatted_stops = array_values(array_map(function($stop) {
@@ -233,7 +241,7 @@ foreach ($sections as $section) {
         'duration' => (int) ($section->duration ?? 0),
         'overlays' => array_values($overlays),
         'ebula_points' => array_values($ebula_points),
-        'ebula_html' => $ebula_timetable ? $ebula_timetable->html : null,
+        'ebula_html' => $ebula_timetable ? local_railvieweradmin_clean_table_rows((string) $ebula_timetable->html) : null,
         'stops' => array_values($formatted_stops),
     ];
 }
@@ -528,7 +536,7 @@ function createOverlayDiv(overlay, isFullscreen = false) {
     let className = isFullscreen ? 'fullscreen-overlay-element' : 'overlay-element';
     
     div.id = prefix + overlay.id;
-    div.textContent = overlay.name;
+    div.textContent = (overlay.iconsymbol ? overlay.iconsymbol + ' ' : '') + overlay.name;
     
     div.style.position = 'absolute';
     div.style.left = overlay.posx + '%';
@@ -1476,7 +1484,7 @@ function showStopNotification(stop) {
     
     notification.innerHTML = `
         <div>Video angehalten bei:</div>
-        <div style="margin-top: 8px; font-size: 18px;">"${stop.name}"</div>
+        <div style="margin-top: 8px; font-size: 18px;">"${String(stop.name == null ? '' : stop.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}"</div>
         <div style="margin-top: 12px; font-size: 14px; font-weight: normal;">
             <button onclick="resumeVideoWithTracking(); this.parentNode.parentNode.remove();" 
                     style="background: white; color: #28a745; border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer;">

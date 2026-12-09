@@ -59,6 +59,10 @@ if (\local_railvieweradmin\learning::enabled()) {
     $overview = \local_railvieweradmin\learning::user_overview((int) $USER->id);
     echo html_writer::div(html_writer::link(new moodle_url('/mod/railviewer/rides.php'),
         '🚆 ' . get_string('my_rides', 'local_railvieweradmin'), ['class' => 'btn btn-secondary']), 'mb-2');
+    if (\local_railvieweradmin\knowledge::enabled()) {
+        echo html_writer::div(html_writer::link(new moodle_url('/mod/railviewer/knowledge.php'),
+            '📅 ' . get_string('knowledge_title', 'local_railvieweradmin'), ['class' => 'btn btn-secondary']), 'mb-2');
+    }
     echo \local_railvieweradmin\ui::duration_line(['soll' => $overview['soll'], 'ist' => $overview['ist'], 'incomplete' => $overview['incomplete']]);
     $declstatus = \local_railvieweradmin\learning::declaration_status((int) $USER->id, $overview['allcomplete']);
     if ($declstatus === 'pending' || $declstatus === 'declined') {

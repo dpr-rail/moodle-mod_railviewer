@@ -59,6 +59,49 @@ $event = isset($data->event) ? clean_param($data->event, PARAM_ALPHAEXT) : 'prog
 
 global $DB, $USER;
 
+/**
+ * Prüft serverseitig, ob ein Durchlauf (playcountid) einer Zuweisung glaubhaft vollständig angesehen
+ * wurde, bevor der Abschluss-Marker (sectionid = -1) gesetzt wird. Der Browser meldet "fertig" nur selbst,
+ * deshalb darf der Server dem nicht blind vertrauen:
+ *  - alle Abschnitte der Strecke wurden in diesem Durchlauf geloggt,
+ *  - bei bekannter Videolänge wurde in jedem Abschnitt mindestens 90 % erreicht,
+ *  - seit dem ersten Log des Durchlaufs ist mindestens 80 % der Gesamtlänge vergangen (kein
+ *    Vorspulen/Direktaufruf in Sekunden). Kein Anspruch auf DRM-Niveau.
+ * Ohne gepflegte Abschnittslängen entfallen die beiden längenbasierten Prüfungen.
+ */
+function railviewer_playcount_verified(int $routeid, int $assignmentid, int $userid, int $playcountid): bool {
+    global $DB;
+    $sections = $DB->get_records_sql(
+        "SELECT rs.sectionid, s.duration
+           FROM {railviewer_route_sections} rs
+           JOIN {railviewer_sections} s ON s.id = rs.sectionid
+          WHERE rs.routeid = ?", [$routeid]);
+    if (!$sections) {
+        return false;
+    }
+    $views = $DB->get_records_sql(
+        "SELECT sectionid, MAX(position) AS maxpos, MIN(timemodified) AS first
+           FROM {railviewer_views}
+          WHERE assignmentid = ? AND userid = ? AND playcountid = ? AND sectionid > 0
+       GROUP BY sectionid", [$assignmentid, $userid, $playcountid]);
+    $total = 0;
+    $firstview = null;
+    foreach ($sections as $sec) {
+        if (!isset($views[$sec->sectionid])) {
+            return false; // Abschnitt in diesem Durchlauf nie gesehen
+        }
+        $view = $views[$sec->sectionid];
+        $firstview = $firstview === null ? (int) $view->first : min($firstview, (int) $view->first);
+        if (!empty($sec->duration)) {
+            $total += (int) $sec->duration;
+            if ((int) $view->maxpos < 0.9 * (int) $sec->duration) {
+                return false;
+            }
+        }
+    }
+    return $total === 0 || (time() - $firstview) >= ($total * 0.8);
+}
+
 $cm = get_coursemodule_from_id('railviewer', $cmid, 0, false, IGNORE_MISSING);
 if (!$cm) {
     http_response_code(400);
@@ -74,6 +117,12 @@ $assignment = railviewer_get_authorized_assignment($assignmentid, $USER->id, $ra
 
 // Spezialbehandlung für sectionid = -1 (Durchlauf-Marker)
 if ($sectionid == -1) {
+    // Der Browser meldet den Abschluss selbst: nur nach serverseitiger Plausibilisierung akzeptieren.
+    if (!railviewer_playcount_verified((int) $assignment->routeid, $assignmentid, (int) $USER->id, $playcountid)) {
+        http_response_code(200);
+        echo json_encode(['status' => 'ok', 'marker_set' => false, 'verified' => false]);
+        exit;
+    }
     // Prüfen ob dieser Marker bereits existiert
     $existing_marker = $DB->get_record('railviewer_views', [
         'assignmentid' => $assignmentid,
@@ -161,24 +210,7 @@ if ($event === 'ended') {
             'sectionid' => -1
         ]);
 
-        // Einfache Plausibilisierung: Zwischen dem ersten Log-Eintrag dieses Durchlaufs und
-        // jetzt muss mindestens ein Großteil der Gesamt-Videolänge der Route vergangen sein.
-        // Verhindert triviales Vortäuschen eines abgeschlossenen Durchlaufs durch direkte
-        // fetch()-Aufrufe ohne echtes Ansehen der Videos. Kein Anspruch auf DRM-Niveau; falls
-        // für Abschnitte keine duration gepflegt ist, wird die Prüfung übersprungen.
-        $firstview = $DB->get_field_sql(
-            "SELECT MIN(timemodified) FROM {railviewer_views}
-              WHERE assignmentid = ? AND userid = ? AND playcountid = ? AND sectionid > 0",
-            [$assignmentid, $USER->id, $playcountid]
-        );
-        $totalduration = $DB->get_field_sql(
-            "SELECT SUM(s.duration)
-               FROM {railviewer_route_sections} rs
-               JOIN {railviewer_sections} s ON s.id = rs.sectionid
-              WHERE rs.routeid = ?",
-            [$assignment->routeid]
-        );
-        $plausible = empty($totalduration) || empty($firstview) || (time() - $firstview) >= ($totalduration * 0.8);
+        $plausible = railviewer_playcount_verified((int) $assignment->routeid, $assignmentid, (int) $USER->id, $playcountid);
 
         if ($seen_sections >= $total_sections && !$already_completed && $plausible) {
             // Marker für abgeschlossenen Durchlauf speichern

@@ -1,6 +1,6 @@
 # Datenschutz-Guide – mod_railviewer
 
-**Stand:** 2026-09-15 · **Plugin-Version:** siehe `version.php` (`2026091300`, Release 0.2)
+**Stand:** 2026-12-09 · **Plugin-Version:** siehe `version.php` (`2026101100`, Release 0.6) – Ergänzungen seit 0.2 am Ende des Dokuments
 **Zielgruppe:** Moodle-/Totara-Administrator:innen, Datenschutzbeauftragte, Entwickler:innen
 
 > Dieses Dokument ersetzt keine Rechtsberatung. Es beschreibt technisch, welche
@@ -102,3 +102,15 @@ müssen aktuell manuell durch DB-administrierende Personen bearbeitet werden.
 3. Lernende in einer Datenschutzerklärung/Belehrung darauf hinweisen, dass beim Abspielen
    Verbindungsdaten an Vimeo/ignite.video bzw. (bei `video_source=sharepoint`) an die
    SharePoint-Umgebung der eigenen Organisation übertragen werden.
+
+
+## Ergänzungen seit 0.2 (Stand 2026-12-09)
+
+* **Streckenkenntnis mit Ablaufdatum:** Die neue Seite „Streckenkenntnis und Ablauf“ (`knowledge.php`, nur bei aktivierter Gültigkeitsprüfung) zeigt jedem Nutzer nur die **eigenen** Strecken:
+  Erwerbsdatum, letzte Befahrungen/Lernvorgänge, Ablaufdatum und Status. Berechtigte (`viewprogress`) sehen dieselbe Tabelle im Nutzerbericht. Es werden keine neuen Daten
+  erhoben, vorhandene (Abschluss, Fahrten, Videodurchläufe) werden ausgewertet. Siehe Datenschutz-Dokument des Admin-Plugins (Mitbestimmung/Fristüberwachung).
+* **Lernfahrten:** Fahrten werden mit Ausbilder-Bestätigung oder – bei externen Ausbildern – mit Unterschrift erfasst (`rides.php`); per Schnittstelle gemeldete Fahrten erscheinen als
+  „API“ im Verlauf. Details: Lernmethoden-Abschnitt im Datenschutz-Dokument von `local_railvieweradmin`.
+* **Plausibilisierung der Wiedergabe:** `log.php` speichert für jeden Durchlauf Positionen/Zeitpunkte je Abschnitt (wie bisher) und prüft damit serverseitig, ob ein Durchlauf glaubhaft
+  vollständig angesehen wurde, bevor er als abgeschlossen zählt. Das ist eine technische Plausibilitätsprüfung der eigenen Nutzung, keine zusätzliche Datenerhebung.
+* **Overlays:** Texte, Symbole und Stopps sind Inhaltsdaten ohne Personenbezug.
